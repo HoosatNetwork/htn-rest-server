@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from typing import List     
 from sqlalchemy import asc, desc, func, text
 from sqlalchemy.future import select
+from aiocache import cached
 
 from dbsession import async_session
 from endpoints import filter_fields, sql_db_only
@@ -225,6 +226,55 @@ async def get_balances_summary():
             "ranges": {"gt_10m": row[4], "gt_1m": row[5], "gt_100k": row[6],
                        "gt_10k": row[7], "gt_1k": row[8], "lt_1k": row[9]},
         }
+
+
+# Address type from the first two characters after "<prefix>:". Bech32 packs the 8-bit version byte into them: the
+# first character holds its top 5 bits, the second its low 3 bits and 2 bits of the payload (util/address.go in HTND).
+# Version bytes: 0x00 Schnorr, 0x01 ECDSA, 0x02 Schnorr pubkey hash, 0x03 ECDSA pubkey hash, 0x04 ML-DSA-44 pubkey
+# hash, 0x08 P2SH, 0x09 multisig, 0x0A multisig pubkey hash.
+_BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+_VERSION_TYPES = {0x00: "schnorr", 0x01: "ecdsa", 0x02: "schnorr_hash", 0x03: "ecdsa_hash", 0x04: "mldsa44",
+                  0x08: "p2sh", 0x09: "multisig", 0x0A: "multisig_hash"}
+_LEAD_TYPES = {_BECH32_CHARSET[v >> 3] + _BECH32_CHARSET[((v & 7) << 2) | k]: t
+               for v, t in _VERSION_TYPES.items() for k in range(4)}
+_ADDRESS_LEAD_SQL = text("""
+    select substr(script_public_key_address, strpos(script_public_key_address, ':') + 1, 2) as lead,
+           count(*),
+           coalesce(sum(balance), 0)
+    from balances
+    where balance > 0
+    group by 1
+""")
+ADDRESS_TYPES = ("schnorr", "ecdsa", "schnorr_hash", "ecdsa_hash", "mldsa44", "p2sh", "multisig", "multisig_hash",
+                 "other")
+
+
+@cached(ttl=60)  # every Addresses page visit asks; the numbers change slowly
+async def _address_types_summary():
+    async with async_session() as session:
+        rows = (await session.execute(_ADDRESS_LEAD_SQL)).all()
+    types = {t: {"addresses": 0, "sompi": 0} for t in ADDRESS_TYPES}
+    for lead, count, sompi in rows:
+        t = types[_LEAD_TYPES.get(lead, "other")]
+        t["addresses"] += int(count)
+        t["sompi"] += int(sompi)
+    return {
+        "total": {"addresses": sum(v["addresses"] for v in types.values()),
+                  "sompi": sum(v["sompi"] for v in types.values())},
+        "types": types,
+    }
+
+
+@app.get("/addresses/types/summary", tags=["Hoosat addresses"])
+@sql_db_only
+async def get_address_types_summary():
+    """
+    Addresses with a non-zero balance, and the sompi they hold, per address type: schnorr, ecdsa, schnorr_hash,
+    ecdsa_hash (pubkey-hash forms), mldsa44 (post-quantum ML-DSA-44), p2sh, multisig, multisig_hash and other.
+    Shares are relative to "total", the sum over all types.
+    P2SH outputs are counted as p2sh even when the script inside uses ML-DSA. Cached for 60 s per worker.
+    """
+    return await _address_types_summary()
 
 
 @app.get("/addresses/balances/csv/yesterday", response_class=StreamingResponse, tags=["Hoosat addresses"])
