@@ -7,6 +7,7 @@ from fastapi import Path, HTTPException, Query, Response
 from pydantic import BaseModel, parse_obj_as
 from sqlalchemy import Integer
 from sqlalchemy.future import select
+from sqlalchemy.orm import defer
 
 from dbsession import async_session
 from endpoints import filter_fields, sql_db_only
@@ -17,6 +18,10 @@ from server import app
 DESC_RESOLVE_PARAM = "Use this parameter if you want to fetch the TransactionInput previous outpoint details." \
                      " Light fetches only the address and amount. Full fetches the whole TransactionOutput and " \
                      "adds it into each TxInput."
+
+DESC_SIGNATURE_SCRIPTS_PARAM = "Set this to false to leave the signature_script out of every TransactionInput. " \
+                               "A list of transactions needs the inputs but seldom their signature scripts, " \
+                               "which are several kilobytes each for ML-DSA inputs."
 
 
 def _unique_by_index(rows, prefer_key=None):
@@ -33,6 +38,15 @@ def _unique_by_index(rows, prefer_key=None):
             if (current is None or current == "") and (new is not None and new != ""):
                 best[key] = r
     return list(best.values())
+
+
+def _inputs_without_signature_script(rows):
+    """
+    Builds TxInput from rows which were read without their signature_script. Only what was
+    loaded or resolved is passed on, so the field stays unset and is left out of the response.
+    """
+    return [TxInput(**{k: v for k, v in vars(row).items() if k in TxInput.model_fields})
+            for row in rows]
 
 class TxOutput(BaseModel):
     id: int
@@ -57,7 +71,7 @@ class TxInput(BaseModel):
     previous_outpoint_resolved: TxOutput | None = None
     previous_outpoint_address: str | None = None
     previous_outpoint_amount: int | None = None
-    signature_script: str
+    signature_script: str | None = None
     sig_op_count: int | None = None
 
     class Config:
@@ -186,7 +200,9 @@ async def search_for_transactions(txSearch: TxSearch,
                                   fields: str = "",
                                   resolve_previous_outpoints: PreviousOutpointLookupMode =
                                   Query(default=PreviousOutpointLookupMode.no,
-                                        description=DESC_RESOLVE_PARAM)):
+                                        description=DESC_RESOLVE_PARAM),
+                                  signature_scripts: bool = Query(default=True,
+                                                                  description=DESC_SIGNATURE_SCRIPTS_PARAM)):
     """
     Get block information for a given block id
     """
@@ -209,17 +225,22 @@ async def search_for_transactions(txSearch: TxSearch,
         if not fields or "inputs" in fields:
             # join TxOutputs if needed
             if resolve_previous_outpoints in ["light", "full"]:
-                tx_inputs = await s.execute(select(TransactionInput, TransactionOutput)
-                                            .outerjoin(TransactionOutput,
-                                                       (TransactionOutput.transaction_id == TransactionInput.previous_outpoint_hash) &
-                                                       (TransactionOutput.index == TransactionInput.previous_outpoint_index))
-                                            .filter(TransactionInput.transaction_id.in_(txSearch.transactionIds)))
+                inputs_query = select(TransactionInput, TransactionOutput) \
+                    .outerjoin(TransactionOutput,
+                               (TransactionOutput.transaction_id == TransactionInput.previous_outpoint_hash) &
+                               (TransactionOutput.index == TransactionInput.previous_outpoint_index)) \
+                    .filter(TransactionInput.transaction_id.in_(txSearch.transactionIds))
 
             # without joining previous_tx_outputs
             else:
-                tx_inputs = await s.execute(select(TransactionInput)
-                                            .filter(TransactionInput.transaction_id.in_(txSearch.transactionIds)))
-            tx_inputs = tx_inputs.all()
+                inputs_query = select(TransactionInput) \
+                    .filter(TransactionInput.transaction_id.in_(txSearch.transactionIds))
+
+            if not signature_scripts:
+                # do not even read them from the database
+                inputs_query = inputs_query.options(defer(TransactionInput.signature_script))
+
+            tx_inputs = (await s.execute(inputs_query)).all()
 
             if resolve_previous_outpoints in ["light", "full"]:
                 for tx_in, tx_prev_outputs in tx_inputs:
@@ -251,6 +272,9 @@ async def search_for_transactions(txSearch: TxSearch,
         else:
             tx_outputs = None
 
+    parse_inputs = (lambda rows: parse_obj_as(List[TxInput], rows)) if signature_scripts \
+        else _inputs_without_signature_script
+
     return (filter_fields({
         "subnetwork_id": tx.Transaction.subnetwork_id,
         "transaction_id": tx.Transaction.transaction_id,
@@ -264,7 +288,6 @@ async def search_for_transactions(txSearch: TxSearch,
         "outputs": parse_obj_as(List[TxOutput],
                                 [x for x in tx_outputs if x.transaction_id == tx.Transaction.transaction_id])
         if tx_outputs else None,  # parse only if needed
-        "inputs": parse_obj_as(List[TxInput],
-                               [x for x in tx_inputs if x.transaction_id == tx.Transaction.transaction_id])
+        "inputs": parse_inputs([x for x in tx_inputs if x.transaction_id == tx.Transaction.transaction_id])
         if tx_inputs else None  # parse only if needed
     }, fields) for tx in tx_list)
