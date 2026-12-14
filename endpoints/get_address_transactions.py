@@ -9,7 +9,7 @@ from sqlalchemy.future import select
 
 from dbsession import async_session
 from endpoints import sql_db_only
-from endpoints.get_transactions import search_for_transactions, TxSearch, TxModel
+from endpoints.get_transactions import search_for_transactions, TxSearch, TxModel, DESC_SIGNATURE_SCRIPTS_PARAM
 from models.TxAddrMapping import TxAddrMapping
 from server import app
 
@@ -106,7 +106,9 @@ async def get_full_transactions_for_address(
         fields: str = "",
         resolve_previous_outpoints: PreviousOutpointLookupMode =
         Query(default="no",
-            description=DESC_RESOLVE_PARAM)):
+            description=DESC_RESOLVE_PARAM),
+        signature_scripts: bool = Query(default=True,
+                                        description=DESC_SIGNATURE_SCRIPTS_PARAM)):
     """
     Get all transactions for a given address from database.
     And then get their related full transaction data
@@ -126,7 +128,8 @@ async def get_full_transactions_for_address(
 
     return await search_for_transactions(TxSearch(transactionIds=tx_ids_in_page),
                                         fields,
-                                        resolve_previous_outpoints)
+                                        resolve_previous_outpoints,
+                                        signature_scripts)
     
 
 @app.get("/addresses/{hoosatAddress}/full-transactions/paged",
@@ -151,7 +154,9 @@ async def get_full_transactions_for_address_paged(
         fields: str = "",
         resolve_previous_outpoints: PreviousOutpointLookupMode =
         Query(default="no",
-              description=DESC_RESOLVE_PARAM)):
+              description=DESC_RESOLVE_PARAM),
+        signature_scripts: bool = Query(default=True,
+                                        description=DESC_SIGNATURE_SCRIPTS_PARAM)):
     """
     Get all transactions for a given address from database.
     Paginated using page number and items per page.
@@ -170,7 +175,8 @@ async def get_full_transactions_for_address_paged(
 
     return await search_for_transactions(TxSearch(transactionIds=tx_ids_in_page),
                                          fields,
-                                         resolve_previous_outpoints)
+                                         resolve_previous_outpoints,
+                                         signature_scripts)
 
 
 @app.get("/addresses/{hoosatAddress}/transactions-count",
