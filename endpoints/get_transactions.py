@@ -64,18 +64,21 @@ class TxInput(BaseModel):
         from_attributes = True
 
 
+# Every field has a default: with fields=... the routes return only the
+# requested keys, and the routes' response_model_exclude_unset then leaves
+# the others out instead of failing validation on them.
 class TxModel(BaseModel):
-    subnetwork_id: str | None
-    transaction_id: str | None
-    hash: str | None
-    mass: str | None
-    block_hash: List[str] | None
-    block_time: int | None
-    is_accepted: bool | None
-    accepting_block_hash: str | None
-    accepting_block_blue_score: int | None
-    inputs: List[TxInput] | None
-    outputs: List[TxOutput] | None
+    subnetwork_id: str | None = None
+    transaction_id: str | None = None
+    hash: str | None = None
+    mass: str | None = None
+    block_hash: List[str] | None = None
+    block_time: int | None = None
+    is_accepted: bool | None = None
+    accepting_block_hash: str | None = None
+    accepting_block_blue_score: int | None = None
+    inputs: List[TxInput] | None = None
+    outputs: List[TxOutput] | None = None
 
     class Config:
         from_attributes = True
