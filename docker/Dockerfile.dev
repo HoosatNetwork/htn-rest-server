@@ -1,6 +1,11 @@
 FROM python:3.10-alpine
 
 ARG REPO_DIR
+ARG version=tbd
+ARG commit
+
+ENV VERSION=$version
+ENV GIT_COMMIT=$commit
 
 EXPOSE 8000
 
