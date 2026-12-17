@@ -14,5 +14,4 @@ class Balance(Base):
         self.script_public_key_address = script_public_key_address
         self.balance = balance
 
-Index("idx_address", Balance.script_public_key_address)
 Index("idx_balance", Balance.balance)

@@ -1,6 +1,7 @@
 import logging
 import os
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
@@ -28,8 +29,17 @@ async_session = sessionmaker(
     class_=AsyncSession
 )
 
+# Any fixed number; it only has to be the same in every worker.
+_CREATE_ALL_LOCK_KEY = 4282004200
+
+
 async def create_all(drop=False):
     async with engine.begin() as conn:
+        # Every worker runs this at start. create_all first asks which tables exist and then
+        # creates the missing ones, so two workers starting on an empty database both try to
+        # create the same table and one fails. The advisory lock is held until this
+        # transaction ends: the second worker waits and then finds the tables in place.
+        await conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _CREATE_ALL_LOCK_KEY})
         if drop:
             await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
