@@ -18,12 +18,13 @@ async def get_mempool_entries(
     """
     Get  current mempool entries for hoosat network.
     """
-    resp = await htnd_client.request("getMempoolEntriesRequest", 
-                                    params={
-                                      "IncludeOrphanPool": IncludeOrphanPool,
-                                      "FilterTransactionPool": FilterTransactionPool
-                                    })
-    
-    if resp["getMempoolEntriesResponse"].get('error'):
-        raise HTTPException(400, detail=resp.get('error').get('message'))
-    return resp
+    resp = await htnd_client.request("getMempoolEntriesRequest",
+                                     params={
+                                         "includeOrphanPool": IncludeOrphanPool,
+                                         "filterTransactionPool": FilterTransactionPool
+                                     })
+
+    entries_resp = resp["getMempoolEntriesResponse"]
+    if entries_resp.get('error'):
+        raise HTTPException(400, detail=entries_resp['error'].get('message'))
+    return {"entries": entries_resp.get("entries", [])}

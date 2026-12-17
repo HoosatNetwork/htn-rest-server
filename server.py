@@ -95,9 +95,9 @@ async def ping_server():
         assert info["getInfoResponse"]["isSynced"] is True
 
         return {
-            "server_version": info["getInfoResponse"]["serverVersion"],
-            "is_utxo_indexed": info["getInfoResponse"]["isUtxoIndexed"],
-            "is_synced": info["getInfoResponse"]["isSynced"]
+            "serverVersion": info["getInfoResponse"]["serverVersion"],
+            "isUtxoIndexed": info["getInfoResponse"].get("isUtxoIndexed", False),
+            "isSynced": info["getInfoResponse"]["isSynced"]
         }
     except Exception as exc:
         logging.error(f"Error in ping_server: {exc}")

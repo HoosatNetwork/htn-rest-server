@@ -49,13 +49,13 @@ class BlockHeader(BaseModel):
 
 class BlockModel(BaseModel):
     header: BlockHeader
-    transactions: list | None
+    transactions: list | None = None
     verboseData: VerboseDataModel
 
 
 class BlockResponse(BaseModel):
-    blockHashes: List[str] = [""]
-    blocks: List[BlockModel] | None
+    blockHashes: List[str] = []
+    blocks: List[BlockModel] | None = None
 
 
 @app.get("/blocks/{blockId}", response_model=BlockModel, tags=["Hoosat blocks"])
@@ -125,7 +125,12 @@ async def get_blocks(response: Response,
                                            "includeTransactions": includeTransactions
                                        })
 
-    return resp["getBlocksResponse"]
+    blocks_resp = resp["getBlocksResponse"]
+    if blocks_resp.get("error"):
+        # for example a lowHash the node does not know
+        raise HTTPException(status_code=404, detail=blocks_resp["error"].get("message", "Blocks not found"))
+
+    return blocks_resp
 
 
 @app.get("/blocks-from-bluescore", response_model=List[BlockModel], tags=["Hoosat blocks"])
