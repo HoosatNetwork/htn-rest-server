@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Hoosat REST-API server",
     description="This server is to communicate with Hoosat Network via REST-API",
-    version=os.getenv("VERSION", "tbd"),
+    version=os.getenv("VERSION") or "tbd",  # an empty VERSION counts as not set
     contact={
         "name": "lAmeR1"
     },
