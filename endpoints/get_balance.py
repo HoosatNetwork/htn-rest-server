@@ -192,7 +192,7 @@ async def get_balances_csv_paged_with_yesterday(page: int = Query(1, ge=1),
 _SUMMARY_SQL = text("""
     with r as (
         select balance, row_number() over (order by balance desc) as idx
-        from balances_yesterday
+        from balances
     )
     select
         coalesce(sum(balance) filter (where idx <= 10), 0),
@@ -214,7 +214,7 @@ async def get_balances_summary():
     """
     Small summary for the explorer's Addresses page: how many addresses there are (for the page count) and the
     numbers behind its two pie charts (top-holder totals in sompi, address counts per balance size).
-    Chart numbers come from the daily snapshot, exactly as the page computed them from the full file before.
+    Chart numbers come from the current balances.
     """
     async with async_session() as session:
         total = (await session.execute(select(func.count()).select_from(Balance))).scalar_one()
