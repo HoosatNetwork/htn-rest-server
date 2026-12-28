@@ -359,6 +359,10 @@ message GetSubnetworkResponseMessage{
 message GetVirtualSelectedParentChainFromBlockRequestMessage{
   string startHash = 1;
   bool includeAcceptedTransactionIds = 2;
+
+  // The largest number of added chain blocks to return, lowest first. 0 asks for no limit.
+  // The node has its own maximum (--rpc-max-chain-blocks), which applies in any case.
+  uint64 maxAddedChainBlocks = 3;
 }
 
 message AcceptedTransactionIds{
@@ -376,6 +380,10 @@ message GetVirtualSelectedParentChainFromBlockResponseMessage{
   // The transactions accepted by each block in addedChainBlockHashes.
   // Will be filled only if `includeAcceptedTransactionIds = true` in the request.
   repeated AcceptedTransactionIds acceptedTransactionIds = 2;
+
+  // True when more added chain blocks follow addedChainBlockHashes towards the virtual.
+  // Ask again with the last hash in addedChainBlockHashes as startHash to read the next page.
+  bool truncated = 4;
 
   RPCError error = 1000;
 }
