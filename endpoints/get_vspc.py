@@ -16,7 +16,8 @@ class AcceptedTransactionIdsModel(BaseModel):
 class VscpResponse(BaseModel):
     removedChainBlockHashes: List[str] = []
     addedChainBlockHashes: List[str] = []
-    acceptedTransactionIds: List[AcceptedTransactionIdsModel]
+    acceptedTransactionIds: List[AcceptedTransactionIdsModel] = []
+    truncated: bool = False
 
 
 @app.get("/info/get-vscp-from-block", response_model=VscpResponse, tags=["Hoosat network info"])
@@ -26,6 +27,10 @@ async def get_virtual_selected_parent_chain_from_block(
     """
     GetVirtualSelectedParentChainFromBlockRequestMessage requests the virtual selected parent chain from
     some startHash to this htnd's current virtual.
+
+    A node from HTND 2.19.4 on returns at most 10,000 added chain blocks per request (its
+    --rpc-max-chain-blocks) and sets truncated to true when more follow. To read the whole chain,
+    ask again with the last hash of addedChainBlockHashes as startHash while truncated is true.
     """
     resp = await htnd_client.request("getVirtualSelectedParentChainFromBlockRequest",
                                        params={
