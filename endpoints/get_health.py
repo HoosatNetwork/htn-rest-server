@@ -27,7 +27,8 @@ class HealthResponse(BaseModel):
 @app.get("/info/health", response_model=HealthResponse, tags=["Hoosat network info"])
 async def health_state():
     """
-    Returns the current hashrate for Hoosat network in TH/s.
+    Returns the state of the nodes this server uses. Answers 500 when the newest transaction in the
+    database is more than 10 minutes old.
     """
     await htnd_client.initialize_all()
 
@@ -38,9 +39,9 @@ async def health_state():
                                            .limit(1)
                                            .order_by(Transaction.block_time.desc()))).scalar()
 
-    time_diff = datetime.now() - datetime.fromtimestamp(last_block_time / 1000)
-
-    if time_diff > timedelta(minutes=10):
+    # None: the database has no transaction yet.
+    if last_block_time is None or \
+            datetime.now() - datetime.fromtimestamp(last_block_time / 1000) > timedelta(minutes=10):
         raise HTTPException(status_code=500, detail="Transactions not up to date")
 
     for i, htnd_info in enumerate(htnd_client.htnds):

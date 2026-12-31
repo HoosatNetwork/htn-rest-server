@@ -1,6 +1,6 @@
 #!/bin/bash
 # Daily snapshot of the balances table into balances_yesterday, used by the
-# explorer's 24h-change column and the /addresses/balances/summary endpoint.
+# explorer's 24h-change column.
 #
 # Run once a day via cron on the host running the pg16 container, e.g.:
 #   0 0 * * * /path/to/scripts/snapshot_balances_yesterday.sh >> /var/log/snapshot_balances_yesterday.log 2>&1
